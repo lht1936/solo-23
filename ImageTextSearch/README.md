@@ -2,6 +2,13 @@
 
 这是一个macOS应用，使用Apple的Vision框架进行OCR文字识别，可以搜索你电脑上的图片文件，找出包含指定文字的图片。
 
+## ✅ 问题已解决
+
+**"Cannot index window tabs due to missing main bundle identifier"** 问题已修复！
+- 已创建完整的Xcode项目结构
+- 已配置 `PRODUCT_BUNDLE_IDENTIFIER = com.imagetextsearch.app`
+- 直接双击 `ImageTextSearch.xcodeproj` 即可打开项目
+
 ## 功能特点
 
 - 🔍 支持中文和英文文字识别
@@ -12,25 +19,15 @@
 
 ## 如何在Xcode中运行
 
-### 方法一：使用Xcode创建新项目（推荐）
+### 最简单的方法（已为你创建好项目）：
 
-1. 打开Xcode
-2. 创建新项目：选择 "macOS" -> "App"
-3. 项目名称：ImageTextSearch，界面选择 "SwiftUI"，语言选择 "Swift"
-4. 将以下3个文件的内容复制替换到项目中：
-   - `ImageTextSearchApp.swift`
-   - `ContentView.swift`
-   - `ImageSearchViewModel.swift`
-5. 确保项目的 "Build Settings" 中设置 "Mac OS Deployment Target" 为 macOS 14.0 或更高
-6. 按 Cmd+R 运行应用
+1. **双击打开** `ImageTextSearch.xcodeproj`（或在终端运行 `open ImageTextSearch.xcodeproj`）
+2. 在Xcode左上角选择运行目标为 **"My Mac"**
+3. 按 **Cmd+R** 运行应用
 
-### 方法二：使用Swift Package Manager
+### 如果需要重新创建项目：
 
-1. 在终端中进入项目目录：`cd /Users/linhongting/Documents/solo-23/ImageTextSearch`
-2. 运行命令：`open Package.swift`
-3. Xcode会自动打开项目
-4. 选择正确的运行目标（My Mac）
-5. 按 Cmd+R 运行应用
+运行 `./create_project.sh` 脚本即可重新生成Xcode项目文件。
 
 ## 使用说明
 
@@ -54,3 +51,15 @@
 - 英文 (en-US)
 
 识别精度高，特别适合识别证件、文档等图片中的文字。
+
+## 项目文件结构
+
+```
+ImageTextSearch/
+├── ImageTextSearch.xcodeproj/    # Xcode项目文件（已配置Bundle Identifier）
+├── ImageTextSearchApp.swift      # 应用入口
+├── ContentView.swift             # 主界面UI
+├── ImageSearchViewModel.swift    # 核心逻辑（OCR识别 + 搜索）
+├── Info.plist                    # 应用配置
+└── create_project.sh             # 项目重建脚本
+```
