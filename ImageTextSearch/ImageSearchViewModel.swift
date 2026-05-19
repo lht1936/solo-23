@@ -185,9 +185,7 @@ class ImageSearchViewModel: ObservableObject {
     
     private func recognizeText(in cgImage: CGImage) async -> String {
         return await withCheckedContinuation { continuation in
-            let requestHandler = VNImageRequestHandler(cgImage: cgImage, options: [
-                VNImageOption.doNotToneMap: true
-            ])
+            let requestHandler = VNImageRequestHandler(cgImage: cgImage, options: [:])
             
             let request = VNRecognizeTextRequest { request, error in
                 if let error = error {
