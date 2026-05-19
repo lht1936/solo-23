@@ -2,12 +2,22 @@
 
 这是一个macOS应用，使用Apple的Vision框架进行OCR文字识别，可以搜索你电脑上的图片文件，找出包含指定文字的图片。
 
-## ✅ 问题已解决
+## ✅ 已解决的问题
 
-**"Cannot index window tabs due to missing main bundle identifier"** 问题已修复！
+### 问题1: "Cannot index window tabs due to missing main bundle identifier"
 - 已创建完整的Xcode项目结构
 - 已配置 `PRODUCT_BUNDLE_IDENTIFIER = com.imagetextsearch.app`
 - 直接双击 `ImageTextSearch.xcodeproj` 即可打开项目
+
+### 问题2: 搜索进度卡在第0张 / HDR图片处理问题
+**修复内容：**
+- ✅ 添加了 **10秒超时机制** - 避免卡住的图片影响整个搜索
+- ✅ 使用 `CGImageSource` 直接加载缩略图（最大2048像素），避免HDR处理
+- ✅ 添加了 `doNotToneMap` 选项 - 禁用HDR色调映射，避免 "Missing gain map" 警告
+- ✅ 优化OCR识别速度（使用fast模式）
+- ✅ 添加了 **停止搜索按钮** 和 ESC快捷键
+- ✅ 改进了错误日志输出
+- ✅ 搜索可随时中断
 
 ## 功能特点
 

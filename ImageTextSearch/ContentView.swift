@@ -50,16 +50,26 @@ struct ContentView: View {
             .textFieldStyle(.roundedBorder)
             .disabled(viewModel.isSearching)
             
-            Button(action: {
-                Task {
-                    await viewModel.startSearch()
+            if viewModel.isSearching {
+                Button(action: {
+                    viewModel.stopSearch()
+                }) {
+                    Text("停止")
+                        .frame(width: 80)
                 }
-            }) {
-                Text("搜索")
-                    .frame(width: 80)
+                .keyboardShortcut(.escape, modifiers: [])
+            } else {
+                Button(action: {
+                    Task {
+                        await viewModel.startSearch()
+                    }
+                }) {
+                    Text("搜索")
+                        .frame(width: 80)
+                }
+                .disabled(viewModel.searchText.isEmpty)
+                .keyboardShortcut(.return, modifiers: [])
             }
-            .disabled(viewModel.searchText.isEmpty || viewModel.isSearching)
-            .keyboardShortcut(.return, modifiers: [])
         }
         .padding(.horizontal)
         .padding(.vertical, 8)
@@ -98,12 +108,15 @@ struct ContentView: View {
                     .scaleEffect(0.8)
                 Text("正在搜索... \(viewModel.processedCount)/\(viewModel.totalCount) 张图片")
                     .foregroundColor(.secondary)
-            } else if !viewModel.searchText.isEmpty {
+                Text("(按ESC可停止)")
+                    .foregroundColor(.secondary.opacity(0.7))
+                    .font(.caption)
+            } else if !viewModel.searchText.isEmpty && viewModel.totalCount > 0 {
                 if viewModel.searchResults.isEmpty {
-                    Text("未找到包含 '\(viewModel.searchText)' 的图片")
+                    Text("已扫描 \(viewModel.totalCount) 张图片，未找到包含 '\(viewModel.searchText)' 的图片")
                         .foregroundColor(.secondary)
                 } else {
-                    Text("找到 \(viewModel.searchResults.count) 张包含 '\(viewModel.searchText)' 的图片")
+                    Text("已扫描 \(viewModel.totalCount) 张图片，找到 \(viewModel.searchResults.count) 张匹配")
                         .foregroundColor(.secondary)
                 }
             }

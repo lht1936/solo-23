@@ -15,6 +15,8 @@ class ImageSearchViewModel: ObservableObject {
     
     private let fileManager = FileManager.default
     private let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "gif", "bmp", "tiff", "tif", "heic", "webp"]
+    private let ocrTimeout: TimeInterval = 10.0
+    private var searchTask: Task<Void, Never>?
     
     init() {
         if let picturesDir = NSSearchPathForDirectoriesInDomains(.picturesDirectory, .userDomainMask, true).first {
@@ -37,6 +39,8 @@ class ImageSearchViewModel: ObservableObject {
     func startSearch() async {
         guard !searchText.isEmpty else { return }
         
+        searchTask?.cancel()
+        
         await MainActor.run {
             isSearching = true
             searchResults = []
@@ -44,37 +48,53 @@ class ImageSearchViewModel: ObservableObject {
             totalCount = 0
         }
         
-        let searchDir = selectedDirectory ?? NSSearchPathForDirectoriesInDomains(.picturesDirectory, .userDomainMask, true).first ?? NSHomeDirectory()
-        
-        let imageFiles = await findImageFiles(in: searchDir)
-        
-        await MainActor.run {
-            totalCount = imageFiles.count
-        }
-        
-        let searchTerm = searchText.lowercased()
-        
-        await withTaskGroup(of: ImageResult?.self) { group in
-            for fileURL in imageFiles {
-                group.addTask {
-                    let result = await self.processImage(fileURL, searchTerm: searchTerm)
-                    await MainActor.run {
-                        self.processedCount += 1
+        searchTask = Task {
+            let searchDir = selectedDirectory ?? NSSearchPathForDirectoriesInDomains(.picturesDirectory, .userDomainMask, true).first ?? NSHomeDirectory()
+            
+            let imageFiles = await findImageFiles(in: searchDir)
+            
+            await MainActor.run {
+                totalCount = imageFiles.count
+            }
+            
+            let searchTerm = searchText.lowercased()
+            
+            await withTaskGroup(of: ImageResult?.self) { group in
+                for fileURL in imageFiles {
+                    if Task.isCancelled { break }
+                    
+                    group.addTask {
+                        if Task.isCancelled { return nil }
+                        let result = await self.processImageWithTimeout(fileURL, searchTerm: searchTerm)
+                        await MainActor.run {
+                            self.processedCount += 1
+                        }
+                        return result
                     }
-                    return result
+                }
+                
+                for await result in group {
+                    if Task.isCancelled { break }
+                    if let result = result {
+                        await MainActor.run {
+                            self.searchResults.append(result)
+                        }
+                    }
                 }
             }
             
-            for await result in group {
-                if let result = result {
-                    await MainActor.run {
-                        self.searchResults.append(result)
-                    }
-                }
+            await MainActor.run {
+                isSearching = false
             }
         }
         
-        await MainActor.run {
+        await searchTask?.value
+    }
+    
+    func stopSearch() {
+        searchTask?.cancel()
+        searchTask = nil
+        Task { @MainActor in
             isSearching = false
         }
     }
@@ -100,9 +120,37 @@ class ImageSearchViewModel: ObservableObject {
         return imageFiles
     }
     
+    private func processImageWithTimeout(_ imageURL: URL, searchTerm: String) async -> ImageResult? {
+        return await withTaskGroup(of: ImageResult?.self) { group in
+            group.addTask {
+                let result = await self.processImage(imageURL, searchTerm: searchTerm)
+                return result
+            }
+            
+            group.addTask {
+                do {
+                    try await Task.sleep(nanoseconds: UInt64(self.ocrTimeout * 1_000_000_000))
+                    print("⏱️ 超时跳过: \(imageURL.lastPathComponent)")
+                    return nil
+                } catch {
+                    return nil
+                }
+            }
+            
+            for await result in group {
+                group.cancelAll()
+                return result
+            }
+            
+            return nil
+        }
+    }
+    
     private func processImage(_ imageURL: URL, searchTerm: String) async -> ImageResult? {
-        guard let image = NSImage(contentsOf: imageURL),
-              let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+        let fileName = imageURL.lastPathComponent
+        
+        guard let cgImage = loadCGImage(from: imageURL) else {
+            print("⚠️ 无法加载图片: \(fileName)")
             return nil
         }
         
@@ -111,7 +159,7 @@ class ImageSearchViewModel: ObservableObject {
         if recognizedText.lowercased().contains(searchTerm) {
             return ImageResult(
                 url: imageURL,
-                fileName: imageURL.lastPathComponent,
+                fileName: fileName,
                 filePath: imageURL.path,
                 recognizedText: recognizedText
             )
@@ -120,9 +168,26 @@ class ImageSearchViewModel: ObservableObject {
         return nil
     }
     
+    private func loadCGImage(from url: URL) -> CGImage? {
+        guard let imageSource = CGImageSourceCreateWithURL(url as CFURL, nil) else {
+            return nil
+        }
+        
+        let options: [CFString: Any] = [
+            kCGImageSourceShouldAllowFloat: false,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: 2048
+        ]
+        
+        return CGImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary)
+    }
+    
     private func recognizeText(in cgImage: CGImage) async -> String {
         return await withCheckedContinuation { continuation in
-            let requestHandler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+            let requestHandler = VNImageRequestHandler(cgImage: cgImage, options: [
+                VNImageOption.doNotToneMap: true
+            ])
             
             let request = VNRecognizeTextRequest { request, error in
                 if let error = error {
@@ -144,9 +209,9 @@ class ImageSearchViewModel: ObservableObject {
                 continuation.resume(returning: fullText)
             }
             
-            request.recognitionLevel = .accurate
-            request.recognitionLanguages = ["zh-Hans", "zh-Hant", "en-US"]
-            request.usesLanguageCorrection = true
+            request.recognitionLevel = .fast
+            request.recognitionLanguages = ["zh-Hans", "en-US"]
+            request.usesLanguageCorrection = false
             
             do {
                 try requestHandler.perform([request])
